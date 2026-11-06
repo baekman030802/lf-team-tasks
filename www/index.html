@@ -270,6 +270,14 @@ header h1{font-weight:800;letter-spacing:.06em;font-size:1.15rem}
 .idle{font-size:.8rem;color:var(--muted);padding:2px 4px}
 .lt-add button{flex:1}
 #sheet.nodate #lDay,#sheet.nodate #lStart,#sheet.nodate #lDue,#sheet.nodate #fPreview{display:none!important}
+.mrow{display:flex;align-items:center;gap:12px;padding:11px 2px;border-top:1px solid var(--line);cursor:pointer;min-width:0}
+.mrow:first-child{border-top:0}
+.mrow .mt{flex:1;min-width:0;display:grid;gap:2px}
+.mrow .mt b{font-weight:500;font-size:.98rem;overflow-wrap:anywhere}
+.mrow .mt span{font-size:.76rem;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere}
+.mrow .cbx{width:30px;height:30px;border-radius:9px}
+.mrow.done .mt b{text-decoration:line-through;color:var(--muted)}
+#v-memo h2 .sm{letter-spacing:0}
 </style>
 </head><body>
 
@@ -328,6 +336,20 @@ header h1{font-weight:800;letter-spacing:.06em;font-size:1.15rem}
     </section>
     <div id="rpList" class="view"></div>
     <div class="btns"><button class="plain sm" id="rpCopy">텍스트로 복사</button><span class="hint" id="rpNote"></span></div>
+  </div>
+
+  <!-- 메모 · 개인 체크리스트 (리포트에 안 나옴) -->
+  <div class="view" id="v-memo" hidden>
+    <section class="card">
+      <h2>내 체크리스트 <span id="memoCnt"></span></h2>
+      <div class="pair"><input id="memoIn" type="text" placeholder="개인 일이나 메모를 적어두세요" autocomplete="off"><button id="memoAdd">추가</button></div>
+      <div id="memoList"></div>
+      <span class="hint">나만 보는 칸입니다. 직원 할일·리포트에는 나오지 않습니다. 항목을 누르면 수정·메모·삭제할 수 있습니다.</span>
+    </section>
+    <section class="card" id="memoDoneCard" hidden>
+      <h2><span>완료 <span id="memoDoneCnt"></span></span><button class="plain sm" id="memoClear">완료 비우기</button></h2>
+      <div id="memoDone"></div>
+    </section>
   </div>
 
   <!-- 직원·설정 -->
@@ -397,6 +419,7 @@ header h1{font-weight:800;letter-spacing:.06em;font-size:1.15rem}
   <button role="tab" data-v="tasks" aria-selected="false">할일</button>
   <button role="tab" data-v="week" aria-selected="false">주간</button>
   <button role="tab" data-v="report" aria-selected="false">리포트</button>
+  <button role="tab" data-v="memo" aria-selected="false">메모</button>
   <button role="tab" data-v="team" aria-selected="false">설정</button>
 </div></nav>
 
@@ -454,6 +477,14 @@ header h1{font-weight:800;letter-spacing:.06em;font-size:1.15rem}
     <div id="laterList"></div>
     <span class="hint">날짜가 아직 안 정해진 일을 적어두는 곳입니다. [일단 추가]는 제목만, [자세히 추가]는 담당·메모 등까지 적어둡니다. [할일로]를 누르면 내용이 채워진 창이 열리고, 저장하면 할일로 옮겨집니다.</span>
     <div class="btns"><button class="plain" id="ltClose" style="margin-left:auto">닫기</button></div>
+  </div>
+</div>
+<div class="sheet" id="pm" hidden>
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="pmTitle">
+    <h3 id="pmTitle">체크리스트 수정</h3>
+    <label>내용<input id="pmText" type="text" autocomplete="off"></label>
+    <label>메모 (선택)<textarea id="pmNote" placeholder="자세한 내용"></textarea></label>
+    <div class="btns"><button id="pmSave">저장</button><button class="plain" id="pmClose">닫기</button><button class="danger" id="pmDel" style="margin-left:auto">삭제</button></div>
   </div>
 </div>
 <div class="sheet" id="cf" hidden>
@@ -996,6 +1027,35 @@ $('ocDone').addEventListener('click',()=>{const t=ocT,d=ocD;closeOcc();if(t)open
 
 $('pre10').addEventListener('change',()=>{S.pre10=$('pre10').checked;save();toast(S.pre10?'10분 전 알림 켬':'10분 전 알림 끔')});
 
+// ---------- 메모 · 개인 체크리스트 (S.memo, 동기화됨 · 리포트 제외) 2026-11-06 ----------
+const memoL=()=>S.memo||(S.memo=[]);
+let pmId=null;
+function memoRow(x){return `<div class="mrow ${x.done?'done':''}" data-pmedit="${x.id}"><div class="mt"><b>${esc(x.text)}</b>${x.note?`<span>📝 ${esc(x.note)}</span>`:''}${x.done&&x.doneAt?`<span>${md(x.doneAt)} 완료</span>`:''}</div><button class="cbx ${x.done?'on':''}" data-pmchk="${x.id}" aria-pressed="${!!x.done}" aria-label="완료">✓</button></div>`}
+function renderMemo(){const L=memoL(),open=L.filter(x=>!x.done),dn=L.filter(x=>x.done).sort((a,b)=>(b.doneAt||'').localeCompare(a.doneAt||''));
+  $('memoCnt').textContent=open.length?open.length+'개':'';
+  $('memoList').innerHTML=open.length?open.map(memoRow).join(''):'<div class="empty">적어둔 게 없습니다</div>';
+  $('memoDoneCard').hidden=!dn.length;$('memoDoneCnt').textContent=dn.length+'개';
+  $('memoDone').innerHTML=dn.slice(0,30).map(memoRow).join('')+(dn.length>30?`<div class="hint">최근 30개만 보입니다</div>`:'');
+  delete $('memoClear').dataset.arm;$('memoClear').textContent='완료 비우기'}
+function memoAdd(){const v=$('memoIn').value.trim();if(!v){$('memoIn').focus();return}
+  memoL().unshift({id:'m'+Date.now(),text:v,note:'',done:0,at:TODAY()});$('memoIn').value='';save();renderMemo();$('memoIn').focus()}
+$('memoAdd').addEventListener('click',memoAdd);
+$('memoIn').addEventListener('keydown',e=>{if(e.key==='Enter')memoAdd()});
+$('memoClear').addEventListener('click',()=>{const b=$('memoClear');if(!b.dataset.arm){b.dataset.arm=1;b.textContent='한 번 더 누르면 지움';return}
+  S.memo=memoL().filter(x=>!x.done);save();renderMemo();toast('완료한 항목을 지웠습니다')});
+function closePm(){$('pm').hidden=true;pmId=null}
+$('pmClose').addEventListener('click',closePm);
+$('pm').addEventListener('click',e=>{if(e.target===$('pm'))closePm()});
+$('pmSave').addEventListener('click',()=>{const x=memoL().find(y=>y.id===pmId),v=$('pmText').value.trim();if(!x)return;if(!v){$('pmText').focus();return}
+  x.text=v;x.note=$('pmNote').value.trim();save();closePm();renderMemo();toast('저장했습니다')});
+$('pmDel').addEventListener('click',()=>{const b=$('pmDel');if(!b.dataset.arm){b.dataset.arm=1;b.textContent='한 번 더 누르면 삭제';return}
+  S.memo=memoL().filter(y=>y.id!==pmId);save();closePm();renderMemo();toast('삭제했습니다')});
+document.addEventListener('click',e=>{
+  const c=e.target.closest('[data-pmchk]');if(c){const x=memoL().find(y=>y.id===c.dataset.pmchk);if(x){x.done=x.done?0:1;if(x.done)x.doneAt=TODAY();else delete x.doneAt;save();renderMemo();if(x.done)toast('완료했습니다')}return}
+  const ed=e.target.closest('[data-pmedit]');if(ed){const x=memoL().find(y=>y.id===ed.dataset.pmedit);if(!x)return;pmId=x.id;
+    $('pmText').value=x.text;$('pmNote').value=x.note||'';delete $('pmDel').dataset.arm;$('pmDel').textContent='삭제';$('pm').hidden=false;setTimeout(()=>$('pmText').focus(),50)}
+});
+
 // ---------- render all ----------
 let cur='today';
 function render(){
@@ -1005,14 +1065,15 @@ function render(){
   if(cur==='tasks')renderTasks(sc);
   if(cur==='team')renderTeam();
   if(cur==='report')renderReport(sc);
+  if(cur==='memo')renderMemo();
   mondayBanner();
   checkNotify(sc);
 }
 function show(v){
   cur=v;
   document.querySelectorAll('nav.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.v===v));
-  ['today','week','tasks','report','team'].forEach(x=>$('v-'+x).hidden=x!==v);
-  $('fab').hidden=v==='team'||v==='report';
+  ['today','week','tasks','report','memo','team'].forEach(x=>$('v-'+x).hidden=x!==v);
+  $('fab').hidden=v==='team'||v==='report'||v==='memo';
   render();window.scrollTo({top:0});
 }
 document.querySelectorAll('nav.tabs button').forEach(b=>b.addEventListener('click',()=>show(b.dataset.v)));
