@@ -278,6 +278,13 @@ header h1{font-weight:800;letter-spacing:.06em;font-size:1.15rem}
 .mrow .cbx{width:30px;height:30px;border-radius:9px}
 .mrow.done .mt b{text-decoration:line-through;color:var(--muted)}
 #v-memo h2 .sm{letter-spacing:0}
+.witem{align-items:start}
+.witem .wl{display:grid;gap:4px;min-width:0}
+.witem .wl .t{white-space:normal;overflow:visible;overflow-wrap:anywhere}
+.witem .wn{font-size:.8rem;color:var(--ink);opacity:.85;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.4}
+.witem .wl .sub{grid-column:auto}
+.witem .wr{display:grid;justify-items:end;gap:4px;text-align:right}
+.witem .wd{font:500 .72rem/1.35 var(--f-num);color:var(--muted);white-space:nowrap}
 </style>
 </head><body>
 
@@ -652,9 +659,12 @@ function renderWeek(sc){
   const g=dayItems(sc,wkSel),cnt=g.reduce((s,v)=>s+v.items.filter(i=>!i.skip).length,0);
   $('wkDayLbl').textContent=`${md(wkSel)}${wkSel===t?' · 오늘':''} · 할일 ${cnt}개`;
   const row=(x,e)=>{const k=x.k,oth=withOthers(k,e.id);
-    if(x.kind==='rep')return `<div class="witem ${x.done?'done':''} ${x.skip?'skip':''}" data-occ="${k.id}|${wkSel}"><span class="t">${esc(k.title)}</span><span class="wb">${x.skip?'건너뜀':x.done?'✓ 완료':'↻ 반복'}</span><span class="sub">${k.time?k.time+' · ':''}${esc(repLabel(k.rep,k.start))}${oth?' · '+esc(oth):''}${memoOf(k,wkSel)?' · 메모: '+esc(memoOf(k,wkSel)):''}</span></div>`;
-    const badge=x.done?'✓ 완료':k.pri===3?'매우 중요':k.pri===2?'높음':'',est=estD(k);
-    return `<div class="witem ${x.done?'done':''}" data-edit="${k.id}"><span class="t">${esc(k.title)}</span>${badge?`<span class="wb">${badge}</span>`:'<span></span>'}<span class="sub">${k.time?k.time+' · ':''}${wkSel===k.due?'이날 마감':(()=>{const ds=[];for(let x=k.start,g=0;x<=k.due&&g++<400;x=add(x,1))if(isWork(x)||x===k.due)ds.push(x);return `${ds.indexOf(wkSel)+1}/${ds.length}일차 · 마감 ${md(k.due)}`})()}${oth?' · '+esc(oth):''}</span></div>`};
+    // 주간 카드: 왼쪽 제목 + 메모(바로 보이게), 오른쪽 중요도 + 날짜 (2026-12-03 요청)
+    const L=(memo)=>`<div class="wl"><span class="t">${esc(k.title)}</span>${memo?`<span class="wn">📝 ${esc(memo)}</span>`:''}${oth?`<span class="sub">${esc(oth)}</span>`:''}</div>`;
+    if(x.kind==='rep')return `<div class="witem ${x.done?'done':''} ${x.skip?'skip':''}" data-occ="${k.id}|${wkSel}">${L(memoOf(k,wkSel)||k.note)}<div class="wr"><span class="wb">${x.skip?'건너뜀':x.done?'✓ 완료':'↻ 반복'}</span><span class="wd">${k.time?k.time+' · ':''}${esc(repLabel(k.rep,k.start))}</span></div></div>`;
+    const badge=x.done?'✓ 완료':k.pri===3?'매우 중요':k.pri===2?'높음':'';
+    const when=wkSel===k.due?'이날 마감':(()=>{const ds=[];for(let x=k.start,g=0;x<=k.due&&g++<400;x=add(x,1))if(isWork(x)||x===k.due)ds.push(x);return `${ds.indexOf(wkSel)+1}/${ds.length}일차<br>마감 ${md(k.due)}`})();
+    return `<div class="witem ${x.done?'done':''}" data-edit="${k.id}">${L(x.done&&k.dnote?'특이사항: '+k.dnote:k.note)}<div class="wr">${badge?`<span class="wb">${badge}</span>`:''}<span class="wd">${k.time?k.time+'<br>':''}${when}</span></div></div>`};
   $('wkDay').innerHTML=g.length?g.map(v=>`<div class="wgrp" style="--c:${colorOf(v.e)}"><div class="wname"><span class="dot"></span>${esc(v.e.name)}<span class="hint">${v.items.length}개</span></div>${v.items.map(x=>row(x,v.e)).join('')}</div>`).join('')
     :`<div class="empty">${isWork(wkSel)?'이날은 할일이 없습니다':'쉬는 날입니다'}</div>`;
   const ord=id=>S.emps.findIndex(e=>e.id===id);
